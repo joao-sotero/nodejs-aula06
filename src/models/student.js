@@ -66,9 +66,11 @@ export default (sequelize, DataTypes) => {
 
 
 // FORMA 2: Usando sequelize.define() - Mais tradicional
+// Esta é a forma clássica de definir modelos no Sequelize
 
 const Student = sequelize.define('Student',
     {
+        // Definição dos campos da tabela
         id: {
             type: DataTypes.INTEGER, // ou type: DataTypes.UUID, para gerar uuid no id
             //DataTypes.UUIDV4, // para gerar uuid automaticamente
@@ -76,79 +78,89 @@ const Student = sequelize.define('Student',
             primaryKey: true,
         },
         name: {
-            type: DataTypes.STRING,
-            allowNull: false,
+            type: DataTypes.STRING,           // Texto (VARCHAR no banco)
+            allowNull: false,                 // Campo obrigatório (NOT NULL)
             validate: {
-                len: [5, 20],// nome deve ter entre 5 e 10 caracteres
+                len: [5, 10],                 // Validação: nome deve ter entre 5-10 caracteres
             },
-            //field: 'student_name' // para mapear para um nome de coluna diferente,
+            // field: 'student_name'         // Opcional: mapear para nome diferente no banco
         },
         age: {
-            type: DataTypes.INTEGER,
-            allowNull: false
+            type: DataTypes.INTEGER,          // Número inteiro
+            allowNull: false                  // Campo obrigatório
         },
         class: {
-            type: DataTypes.STRING,
-            allowNull: false,
-            defaultValue: 'Logica',
+            type: DataTypes.STRING,           // Texto
+            allowNull: false,                 // Obrigatório
+            defaultValue: 'Logica',           // Valor padrão se não informado
+            // Getter personalizado - executa ao buscar dados
             get() {
                 const rawValue = this.getDataValue('class');
-                return rawValue ? rawValue.toUpperCase() : 'null';
+                return rawValue ? rawValue.toUpperCase() : 'null';  // Retorna sempre em maiúsculo
             },
         },
         moduloId: {
-            type: DataTypes.INTEGER,
-            allowNull: false,
+            type: DataTypes.INTEGER,          // Chave estrangeira para tabela Modulo
+            allowNull: false,                 // Obrigatório - todo student deve ter um módulo
             references: {
-                model: 'Modulo',
-                key: 'id',
-                deferrable: Deferrable.INITIALLY_IMMEDIATE//força a validação imediata da chave estrangeira
+                model: 'Modulo',              // Referencia a tabela Modulo
+                key: 'id',                    // Referencia o campo id da tabela Modulo
+                deferrable: Deferrable.INITIALLY_IMMEDIATE  // Validação imediata da FK
             }
         },
         password: {
             type: DataTypes.STRING,
-            allowNull: true,
+            allowNull: true,                  // Campo opcional
+            // Setter personalizado - executa ao salvar dados
             set(value) {
-                // Armazenar senhas em texto simples no banco de dados é péssimo.
-                // Criptografar o valor com uma função de hash criptográfica apropriada é melhor.
-                this.setDataValue('password', this.name + value);
+                // AVISO: Exemplo didático! Em produção use bcrypt ou similar
+                this.setDataValue('password', this.name + value);  // Concatena nome + senha
             },
         },
         description: {
-            type: DataTypes.VIRTUAL,// campo virtual não armazenado no banco de dados
+            type: DataTypes.VIRTUAL,          // Campo virtual - não existe no banco
+            // Getter para campo virtual - calcula valor dinamicamente
             get() {
-                return `${this.name} - ${this.class}`;
+                return `${this.name} - ${this.class}`;    // Retorna "Nome - Classe"
             },
+            // Setter para campo virtual - bloqueia alterações
             set(value) {
-                throw new Error('Do not try to set the `fullName` value!');
+                throw new Error('Do not try to set the `description` value!');
             },
         }
     },
+    // Opções do modelo
     {
-        //por default o sequelize usa o nome do modelo no plural como nome da tabela
-        freezeTableName: true, //impede que o sequelize pluralize o nome da tabela
-        // tableName: 'Employees',//se precisar fazer referência a uma tabela com nome diferente do modelo
-        timestamps: false, // cria os campos createdAt e updatedAt automaticamente
-        //Usar `unique: true` em um atributo acima é exatamente o mesmo que criar o índice nas opções do modelo:
-        indexes: [{ unique: true, fields: ['name'] }],
+        // Por padrão Sequelize pluraliza nomes: Student -> Students
+        freezeTableName: true,            // Mantém nome exato: Student
+        // tableName: 'custom_name',      // Nome personalizado da tabela
+        timestamps: false,                // true = cria createdAt/updatedAt automaticamente
+        // Índices para otimizar consultas
+        indexes: [{ 
+            unique: true,                 // Índice único
+            fields: ['name']              // No campo name (não pode repetir)
+        }],
     }
 );
 
 
 
-// Definindo associações
+// Definindo relacionamentos entre tabelas
 Student.associate = function(models) {
-    // Um estudante pertence a um módulo
+    
+    // RELACIONAMENTO 1:N (belongsTo)
+    // Um estudante pertence a um módulo (vários students -> 1 modulo)
     Student.belongsTo(models.Modulo, {
-        foreignKey: 'moduloId',
-        as: 'modulo'
+        foreignKey: 'moduloId',           // Campo que conecta as tabelas
+        as: 'modulo'                     // Alias para usar em includes: student.modulo
     });
     
-    // Um estudante tem muitas disciplinas (através da tabela intermediária)
+    // RELACIONAMENTO N:N (belongsToMany) 
+    // Um estudante tem muitas disciplinas E uma disciplina tem muitos estudantes
     Student.belongsToMany(models.Disciplina, {
-        through: models.StudentDisciplina,
-        foreignKey: 'studentId',
-        otherKey: 'disciplinaId',
+        through: models.StudentDisciplina,  // Tabela intermediária (junction table)
+        foreignKey: 'studentId',            // FK desta tabela na intermediária
+        otherKey: 'disciplinaId',           // FK da outra tabela na intermediária
         as: 'disciplinas'
     });
 };
